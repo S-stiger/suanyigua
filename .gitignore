@@ -1,4 +1,16 @@
+# 前端
 node_modules/
 dist/
 *.log
+.env
+frontend/.env
+
+# 后端
+backend/target/
+backend/.mvn/timing/
+*.class
+
+# 系统文件
 .DS_Store
+.idea/
+*.iml
