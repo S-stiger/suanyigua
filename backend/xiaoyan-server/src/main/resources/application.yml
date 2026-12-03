@@ -1,0 +1,60 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: xiaoyan-backend
+  datasource:
+    url: ${XIAOYAN_DB_URL:jdbc:mysql://localhost:3306/xiaoyan?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true}
+    username: ${XIAOYAN_DB_USER:root}
+    password: ${XIAOYAN_DB_PASSWORD:root}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  sql:
+    init:
+      mode: never
+  redis:
+    host: ${XIAOYAN_REDIS_HOST:localhost}
+    port: ${XIAOYAN_REDIS_PORT:6379}
+    password: ${XIAOYAN_REDIS_PASSWORD:}
+  mail:
+    host: ${XIAOYAN_MAIL_HOST:}
+    port: ${XIAOYAN_MAIL_PORT:465}
+    username: ${XIAOYAN_MAIL_USER:}
+    password: ${XIAOYAN_MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.ssl.enable: true
+  jackson:
+    time-zone: GMT+8
+    date-format: yyyy-MM-dd HH:mm:ss
+
+mybatis-plus:
+  global-config:
+    db-config:
+      id-type: auto
+
+app:
+  cache:
+    # memory（默认，纯内存） | auto（有 Redis 用 Redis，否则内存） | redis（优先 Redis，失败回落内存）
+    type: ${XIAOYAN_CACHE_TYPE:memory}
+    redis-prefix: ${XIAOYAN_REDIS_PREFIX:xiaoyan:}
+  auth:
+    # 生产环境务必通过环境变量覆盖
+    token-secret: ${XIAOYAN_TOKEN_SECRET:xiaoyan-dev-secret-change-me}
+    token-days: 7
+    code-ttl-minutes: 5
+    code-resend-seconds: 60
+    # true：邮件未配置时验证码写入日志并随接口返回，方便本地联调；生产必须为 false
+    dev-mode: ${XIAOYAN_AUTH_DEV_MODE:true}
+  admin:
+    # 管理员邮箱白名单（逗号分隔，不区分大小写）。命中的账号登录时 role 自动置为 ADMIN。
+    # 例：XIAOYAN_ADMIN_EMAILS=admin@example.com,owner@example.com
+    emails: ${XIAOYAN_ADMIN_EMAILS:}
+
+logging:
+  level:
+    com.xiaoyan: debug
+
+# 老虎机：默认参数写在 SlotConfigService.DEFAULT_JSON，首次启动落库；管理员可通过接口修改。
+slot:
+  config-cache-ttl-seconds: 300

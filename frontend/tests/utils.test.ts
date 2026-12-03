@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { coinInner } from '../src/utils/coin';
-import { contextOf, mindOf, shichen } from '../src/utils/context';
-import { validateQuestion } from '../src/utils/question';
+import { coinInner } from '../src/divination/utils/coin';
+import { contextOf, mindOf, shichen } from '../src/divination/utils/context';
+import { validateQuestion } from '../src/divination/utils/question';
 
 describe('提问校验', () => {
   it('少于 10 字需写得更具体', () => {

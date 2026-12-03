@@ -5,9 +5,9 @@ import {
   castSix,
   coinsToValue,
   tossCoins,
-} from '../src/domain/casting';
-import type { RandomSource } from '../src/domain/casting';
-import type { CoinFace, YaoValue } from '../src/domain/types';
+} from '../src/divination/domain/casting';
+import type { RandomSource } from '../src/divination/domain/casting';
+import type { CoinFace, YaoValue } from '../src/divination/domain/types';
 
 function lcg(seed: number): RandomSource {
   let s = seed >>> 0;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { HEX_NAME_TABLE, TRIGRAM_BITS } from '../src/data/trigrams';
-import { HEX_DATA } from '../src/data/hexagrams';
+import { HEX_NAME_TABLE, TRIGRAM_BITS } from '../src/divination/data/trigrams';
+import { HEX_DATA } from '../src/divination/data/hexagrams';
 import {
   allHexagramNames,
   changedCast,
@@ -12,8 +12,8 @@ import {
   movingIndices,
   staticIndices,
   upperTrigramIndex,
-} from '../src/domain/hexagram';
-import type { CastTuple, YaoValue } from '../src/domain/types';
+} from '../src/divination/domain/hexagram';
+import type { CastTuple, YaoValue } from '../src/divination/domain/types';
 
 const cast = (...v: YaoValue[]) => v as unknown as CastTuple;
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isTokenUsable, tokenExpiry } from '../src/utils/authToken';
+import { isTokenUsable, tokenExpiry } from '../src/shared/authToken';
 
 function encode(payload: object): string {
   const json = JSON.stringify(payload);

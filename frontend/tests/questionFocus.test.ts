@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { HEX_DATA } from '../src/data/hexagrams';
-import { hexName } from '../src/domain/hexagram';
-import { interpret } from '../src/domain/interpretation';
+import { HEX_DATA } from '../src/divination/data/hexagrams';
+import { hexName } from '../src/divination/domain/hexagram';
+import { interpret } from '../src/divination/domain/interpretation';
 import {
   classifyQuestion,
   detectBoundary,
   focusReading,
-} from '../src/domain/questionFocus';
-import type { CastTuple, YaoValue } from '../src/domain/types';
+} from '../src/divination/domain/questionFocus';
+import type { CastTuple, YaoValue } from '../src/divination/domain/types';
 
 const cast = (...v: YaoValue[]) => v as unknown as CastTuple;
 const c = cast(9, 8, 7, 8, 7, 8); // 一爻动，有取用爻辞

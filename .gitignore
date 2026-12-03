@@ -5,8 +5,8 @@ dist/
 .env
 frontend/.env
 
-# 后端
-backend/target/
+# 后端（各 Maven 模块的 target 均忽略）
+**/target/
 backend/.mvn/timing/
 *.class
 
