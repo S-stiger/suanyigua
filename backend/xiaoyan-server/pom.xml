@@ -13,7 +13,14 @@
 
   <artifactId>xiaoyan-server</artifactId>
   <name>xiaoyan-server</name>
-  <description>小严漂亮主服务：注册登录、起卦记录持久化、老虎机积分与积分秘钥</description>
+  <description>小严漂亮主服务：注册登录、起卦记录持久化、老虎机积分与积分兑换码</description>
+
+  <properties>
+    <!-- 前端工程位置；打包时执行 npm run build:backend，产物写入后端 src/main/resources/static -->
+    <frontend.dir>${project.basedir}/../../frontend</frontend.dir>
+    <!-- 仅打后端包时可用 -DskipFrontend=true 跳过前端构建 -->
+    <skipFrontend>false</skipFrontend>
+  </properties>
 
   <dependencies>
     <dependency>
@@ -50,6 +57,12 @@
       <artifactId>mysql-connector-j</artifactId>
       <scope>runtime</scope>
     </dependency>
+    <!-- 数据库版本管理：DDL 统一放在 db/migration，由 Flyway 在启动时执行 -->
+    <dependency>
+      <groupId>org.flywaydb</groupId>
+      <artifactId>flyway-core</artifactId>
+      <version>7.15.0</version>
+    </dependency>
 
     <dependency>
       <groupId>org.springframework.boot</groupId>
@@ -64,10 +77,137 @@
   </dependencies>
 
   <build>
+    <!-- 打包后的启动 jar 名称（zip 内同名） -->
+    <finalName>xiaoyan-server</finalName>
+    <!-- 静态资源由 npm run build:backend 写入 src/main/resources/static，打包时单独输出到 zip/static，不进 jar -->
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+        <excludes>
+          <exclude>static/**</exclude>
+        </excludes>
+        <filtering>false</filtering>
+      </resource>
+    </resources>
     <plugins>
+      <!-- 瘦 jar：用 PropertiesLauncher 从外部 lib/ 加载依赖，jar 只放本项目 class -->
       <plugin>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>
+        <configuration>
+          <layout>ZIP</layout>
+          <includes>
+            <include>
+              <groupId>non-existant</groupId>
+              <artifactId>non-existant</artifactId>
+            </include>
+          </includes>
+        </configuration>
+      </plugin>
+      <!-- 运行时依赖复制到 target/lib，assembly 再输出到 zip/lib -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-dependency-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>copy-runtime-dependencies</id>
+            <phase>prepare-package</phase>
+            <goals>
+              <goal>copy-dependencies</goal>
+            </goals>
+            <configuration>
+              <outputDirectory>${project.build.directory}/lib</outputDirectory>
+              <includeScope>runtime</includeScope>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <!-- 把配置复制到 target/config 供 zip 使用；不放 classpath，避免测试时覆盖 H2 配置 -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-resources-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>copy-config-for-zip</id>
+            <phase>process-resources</phase>
+            <goals>
+              <goal>copy-resources</goal>
+            </goals>
+            <configuration>
+              <outputDirectory>${project.build.directory}/config</outputDirectory>
+              <resources>
+                <resource>
+                  <directory>src/main/resources</directory>
+                  <includes>
+                    <include>application.yml</include>
+                  </includes>
+                  <filtering>false</filtering>
+                </resource>
+              </resources>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <!-- 参考 developer-doc：assembly 先生成展开目录，lib/ 与 static/ 均为 zip 外层目录 -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-assembly-plugin</artifactId>
+        <version>3.1.0</version>
+        <configuration>
+          <descriptors>
+            <descriptor>src/main/assembly/assembly.xml</descriptor>
+          </descriptors>
+        </configuration>
+        <executions>
+          <execution>
+            <id>make-assembly</id>
+            <phase>package</phase>
+            <goals>
+              <goal>single</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+      <!-- 用 PowerShell 把展开目录压成 zip：部分环境的归档加密策略会破坏 Java 写出的 zip -->
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+        <version>3.1.0</version>
+        <executions>
+          <!-- 打包前先构建前端 H5，并由前端脚本把 dist 写入后端 src/main/resources/static；不进入 test 阶段 -->
+          <execution>
+            <id>build-frontend</id>
+            <phase>prepare-package</phase>
+            <goals>
+              <goal>exec</goal>
+            </goals>
+            <configuration>
+              <skip>${skipFrontend}</skip>
+              <executable>cmd</executable>
+              <workingDirectory>${frontend.dir}</workingDirectory>
+              <arguments>
+                <argument>/c</argument>
+                <argument>npm run build:backend</argument>
+              </arguments>
+            </configuration>
+          </execution>
+          <execution>
+            <id>make-zip</id>
+            <phase>package</phase>
+            <goals>
+              <goal>exec</goal>
+            </goals>
+            <configuration>
+              <executable>powershell.exe</executable>
+              <arguments>
+                <argument>-NoProfile</argument>
+                <argument>-NonInteractive</argument>
+                <argument>-Command</argument>
+                <argument>Compress-Archive -Path '${project.build.directory}/${project.build.finalName}-${project.version}/${project.build.finalName}' -DestinationPath '${project.build.directory}/${project.build.finalName}-${project.version}.zip' -Force</argument>
+              </arguments>
+            </configuration>
+          </execution>
+        </executions>
       </plugin>
     </plugins>
   </build>

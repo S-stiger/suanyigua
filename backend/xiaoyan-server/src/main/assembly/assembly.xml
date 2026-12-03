@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<assembly xmlns="http://maven.apache.org/ASSEMBLY/2.1.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/ASSEMBLY/2.1.0 http://maven.apache.org/xsd/assembly-2.1.0.xsd">
+  <!-- 参考 developer-doc 的 assembly 方案：瘦 jar + 外部 lib/ + 外部 static/ -->
+  <id>${project.version}</id>
+
+  <!-- 先生成展开目录，再用 PowerShell 压缩为 zip，避免部分环境的归档加密策略 -->
+  <formats>
+    <format>dir</format>
+  </formats>
+  <includeBaseDirectory>true</includeBaseDirectory>
+
+  <fileSets>
+    <!-- 启动脚本 -->
+    <fileSet>
+      <directory>src/main/assembly/bin</directory>
+      <outputDirectory>bin</outputDirectory>
+      <fileMode>0755</fileMode>
+    </fileSet>
+
+    <!-- 外部化配置：启动脚本以 zip 根目录为工作目录，Spring Boot 自动读取 ./config/ -->
+    <fileSet>
+      <directory>${project.build.directory}/config</directory>
+      <outputDirectory>config</outputDirectory>
+      <fileMode>0644</fileMode>
+    </fileSet>
+
+    <!-- Flyway 迁移脚本副本（仅作查看/替换参考，默认仍走 jar 内 classpath） -->
+    <fileSet>
+      <directory>src/main/resources/db/migration</directory>
+      <outputDirectory>db/migration</outputDirectory>
+      <fileMode>0644</fileMode>
+    </fileSet>
+
+    <!-- 运行时依赖：瘦 jar 由 PropertiesLauncher 从 lib/ 加载 -->
+    <fileSet>
+      <directory>${project.build.directory}/lib</directory>
+      <outputDirectory>lib</outputDirectory>
+      <fileMode>0644</fileMode>
+    </fileSet>
+
+    <!-- 前端 H5 静态资源：由 npm run build:backend 写入，后端从 file:./static/ 读取 -->
+    <fileSet>
+      <directory>src/main/resources/static</directory>
+      <outputDirectory>static</outputDirectory>
+      <fileMode>0644</fileMode>
+    </fileSet>
+
+    <!-- Spring Boot 瘦 jar（仅本项目 class，不含依赖与静态资源） -->
+    <fileSet>
+      <directory>${project.build.directory}</directory>
+      <includes>
+        <include>${project.build.finalName}.jar</include>
+      </includes>
+      <outputDirectory>./</outputDirectory>
+      <fileMode>0755</fileMode>
+    </fileSet>
+  </fileSets>
+</assembly>

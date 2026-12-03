@@ -2,9 +2,10 @@
 import HomeLogo from '../components/HomeLogo.vue';
 import NavBar from '../../shared/components/NavBar.vue';
 import { app, go, openRecord, type Screen } from '../../app/stores/app';
-import { auth, openLogin } from '../../app/stores/auth';
+import { auth, ensureAuth, openLogin } from '../../app/stores/auth';
 
-function requireLogin(next: () => void): void {
+async function requireLogin(next: () => void): Promise<void> {
+  await ensureAuth();
   if (!auth.loggedIn) {
     openLogin(next);
     return;
@@ -13,11 +14,11 @@ function requireLogin(next: () => void): void {
 }
 
 function goto(screen: Screen): void {
-  requireLogin(() => go(screen));
+  void requireLogin(() => go(screen));
 }
 
 function openLatest(): void {
-  requireLogin(() => {
+  void requireLogin(() => {
     if (app.history.length) openRecord(app.history.length - 1);
   });
 }

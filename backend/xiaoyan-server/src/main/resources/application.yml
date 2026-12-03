@@ -5,22 +5,30 @@ spring:
   application:
     name: xiaoyan-backend
   datasource:
-    url: ${XIAOYAN_DB_URL:jdbc:mysql://localhost:3306/xiaoyan?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true}
+    url: ${XIAOYAN_DB_URL:jdbc:mysql://124.221.176.238:3306/xiaoyan?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true}
     username: ${XIAOYAN_DB_USER:root}
-    password: ${XIAOYAN_DB_PASSWORD:root}
+    password: ${XIAOYAN_DB_PASSWORD:Zch123.0}
     driver-class-name: com.mysql.cj.jdbc.Driver
-  sql:
-    init:
-      mode: never
+  # 后端访问入口：zip 交付包从外部 static/ 读取；IDE 启动从源码静态目录读取，根路径返回 index.html
+  web:
+    resources:
+      static-locations: classpath:/static/,file:./static/,file:./src/main/resources/static/,file:./backend/xiaoyan-server/src/main/resources/static/
+  # Flyway 统一管理 DDL：新库执行 V1 建表；已有旧库以 V1 为基线，只执行后续版本
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    baseline-version: 1
+    validate-on-migrate: true
   redis:
     host: ${XIAOYAN_REDIS_HOST:localhost}
     port: ${XIAOYAN_REDIS_PORT:6379}
     password: ${XIAOYAN_REDIS_PASSWORD:}
   mail:
-    host: ${XIAOYAN_MAIL_HOST:}
+    host: ${XIAOYAN_MAIL_HOST:smtp.qq.com}
     port: ${XIAOYAN_MAIL_PORT:465}
-    username: ${XIAOYAN_MAIL_USER:}
-    password: ${XIAOYAN_MAIL_PASSWORD:}
+    username: ${XIAOYAN_MAIL_USER:1476887765@qq.com}
+    password: ${XIAOYAN_MAIL_PASSWORD:pyfmytmycfckggbg}
     properties:
       mail.smtp.auth: true
       mail.smtp.ssl.enable: true
@@ -36,7 +44,7 @@ mybatis-plus:
 app:
   cache:
     # memory（默认，纯内存） | auto（有 Redis 用 Redis，否则内存） | redis（优先 Redis，失败回落内存）
-    type: ${XIAOYAN_CACHE_TYPE:memory}
+    type: ${XIAOYAN_CACHE_TYPE:auto}
     redis-prefix: ${XIAOYAN_REDIS_PREFIX:xiaoyan:}
   auth:
     # 生产环境务必通过环境变量覆盖
@@ -45,15 +53,15 @@ app:
     code-ttl-minutes: 5
     code-resend-seconds: 60
     # true：邮件未配置时验证码写入日志并随接口返回，方便本地联调；生产必须为 false
-    dev-mode: ${XIAOYAN_AUTH_DEV_MODE:true}
+    dev-mode: ${XIAOYAN_AUTH_DEV_MODE:false}
   admin:
     # 管理员邮箱白名单（逗号分隔，不区分大小写）。命中的账号登录时 role 自动置为 ADMIN。
     # 例：XIAOYAN_ADMIN_EMAILS=admin@example.com,owner@example.com
-    emails: ${XIAOYAN_ADMIN_EMAILS:}
+    emails: ${XIAOYAN_ADMIN_EMAILS:1476887765@qq.com}
 
 logging:
   level:
-    com.xiaoyan: debug
+    com.xiaoyan: error
 
 # 老虎机：默认参数写在 SlotConfigService.DEFAULT_JSON，首次启动落库；管理员可通过接口修改。
 slot:

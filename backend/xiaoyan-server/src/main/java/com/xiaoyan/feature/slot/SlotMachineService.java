@@ -94,7 +94,7 @@ public class SlotMachineService {
 
     /**
      * 押注跑灯：幂等 + 扣分 + 结果生成 + 派彩。
-     * 付费轮 roundWin 留作比倍本金，未落袋前不加回积分；送灯轮派彩直接入账。
+     * 所有轮次（付费轮 + 送灯轮）的派彩合并为比倍本金，未落袋前都不加回积分。
      */
     @Transactional(rollbackFor = Exception.class)
     @SuppressWarnings("unchecked")
@@ -122,10 +122,6 @@ public class SlotMachineService {
         if (total < 1) {
             throw new BusinessException(400, "请先押注");
         }
-        if (total > cfg.economy.maxBetPerSpin) {
-            throw new BusinessException(400, "总押注超过上限 " + cfg.economy.maxBetPerSpin);
-        }
-
         LaohujiAccount account = ensureAccount(userId, cfg.economy.initialPoints);
         if (account.getPoints() < total) {
             throw new BusinessException(400, "积分不足");
@@ -142,18 +138,7 @@ public class SlotMachineService {
 
         SlotEngine.SpinOutcome outcome = SlotEngine.spin(cfg, cleanBets);
 
-        // 送灯轮派彩（免费轮）直接入账；付费轮 roundWin 留作比倍本金
-        int freeWin = 0;
-        for (int i = 1; i < outcome.rounds.size(); i++) {
-            freeWin += outcome.rounds.get(i).roundWin;
-        }
-        if (freeWin > 0) {
-            accountMapper.update(null, new LambdaUpdateWrapper<LaohujiAccount>()
-                    .eq(LaohujiAccount::getId, account.getId())
-                    .setSql("points = points + " + freeWin));
-        }
-
-        // 比倍本金：付费轮有派彩才进入比倍
+        // 派彩全部留在比倍本金里，落袋前不加回积分；canDouble=false 表示没有任何派彩
         if (outcome.canDouble) {
             cache.put(String.format(KEY_DOUBLE, userId),
                     encode(new DoubleSession(outcome.doubleBase, 0)), DOUBLE_TTL);
@@ -192,7 +177,7 @@ public class SlotMachineService {
             throw new BusinessException(400, "没有可比的积分，请先跑灯");
         }
         SlotConfig cfg = configService.current();
-        int number = SlotEngine.doubleNumber(cfg);
+        int number = SlotEngine.doubleNumber(cfg, guess);
         boolean win = SlotEngine.doubleWin(cfg, number, guess);
         String doubleKey = String.format(KEY_DOUBLE, userId);
         Map<String, Object> data = new HashMap<>();
@@ -210,6 +195,9 @@ public class SlotMachineService {
             if (canContinue) {
                 cache.put(doubleKey, encode(new DoubleSession(newStake, newRounds)), DOUBLE_TTL);
             } else {
+                // 达到连猜上限已自动落袋：必须先清掉比倍会话缓存，
+                // 否则下次进入页面仍会读到 doublePending=true，误以为还有本金未落袋。
+                cache.remove(doubleKey);
                 LaohujiAccount after = settle(userId, newStake);
                 data.put("settled", newStake);
                 data.put("canDouble", false);
@@ -273,6 +261,22 @@ public class SlotMachineService {
         Map<String, Object> data = new HashMap<>();
         data.put("points", currentAccount(userId).getPoints());
         return data;
+    }
+
+    /** 算一卦：每次起卦扣 1 积分，账户按 user_id 绑定，条件更新防并发超额。 */
+    @Transactional(rollbackFor = Exception.class)
+    public int consumeForDivination(Long userId) {
+        SlotConfig cfg = configService.current();
+        LaohujiAccount account = ensureAccount(userId, cfg.economy.initialPoints);
+        int deducted = accountMapper.update(null, new LambdaUpdateWrapper<LaohujiAccount>()
+                .eq(LaohujiAccount::getId, account.getId())
+                .ge(LaohujiAccount::getPoints, 1)
+                .setSql("points = points - 1"));
+        if (deducted == 0) {
+            throw new BusinessException(400, "积分不足，每次起卦消耗 1 积分");
+        }
+        LaohujiAccount after = accountMapper.selectById(account.getId());
+        return after == null ? 0 : after.getPoints();
     }
 
     // ---------- 内部方法 ----------

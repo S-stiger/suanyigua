@@ -2,12 +2,13 @@ package com.xiaoyan.feature.auth;
 
 import com.xiaoyan.infra.cache.CacheStore;
 import com.xiaoyan.common.BusinessException;
+import javax.mail.internet.MimeMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -26,6 +27,7 @@ public class VerificationCodeService {
     private final CacheStore cache;
     private final SecureRandom random = new SecureRandom();
 
+    private final long ttlMinutes;
     private final long ttlMillis;
     private final long resendMillis;
     private final boolean devMode;
@@ -42,6 +44,7 @@ public class VerificationCodeService {
             @Value("${spring.mail.username:}") String mailFrom,
             ObjectProvider<JavaMailSender> mailSender) {
         this.cache = cache;
+        this.ttlMinutes = ttlMinutes;
         this.ttlMillis = ttlMinutes * 60L * 1000L;
         this.resendMillis = resendSeconds * 1000L;
         this.devMode = devMode;
@@ -69,13 +72,14 @@ public class VerificationCodeService {
                 throw new BusinessException(503, "邮件服务暂不可用");
             }
             try {
-                SimpleMailMessage message = new SimpleMailMessage();
+                MimeMessage message = sender.createMimeMessage();
+                MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
                 if (StringUtils.hasText(mailFrom)) {
-                    message.setFrom(mailFrom);
+                    helper.setFrom(mailFrom);
                 }
-                message.setTo(email);
-                message.setSubject("算一卦 · 登录验证码");
-                message.setText("您的登录验证码是：" + code + "\n有效期 5 分钟，请勿转发给他人。");
+                helper.setTo(email);
+                helper.setSubject("小严 登录验证码");
+                helper.setText(buildCodeMailHtml(code), true);
                 sender.send(message);
             } catch (Exception e) {
                 cache.remove(key);
@@ -106,6 +110,30 @@ public class VerificationCodeService {
         }
         cache.remove(key);
         return true;
+    }
+
+    /** 验证码邮件 HTML：宣纸色系 + 朱砂印章，兼容主流邮件客户端的内联样式。 */
+    private String buildCodeMailHtml(String code) {
+        return "<div style=\"margin:0;padding:24px 12px;background:#F7F4ED;font-family:-apple-system,"
+                + "BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;color:#2B2B2B;\">"
+                + "<div style=\"max-width:520px;margin:0 auto;padding:28px 26px;background:#FFFDF8;"
+                + "border:1px solid #E5DFD3;border-radius:18px;box-shadow:0 12px 32px rgba(43,43,43,.08);\">"
+                + "<div style=\"width:44px;height:44px;margin:0 auto 14px;border-radius:12px;background:#A83232;"
+                + "color:#FFFDF8;text-align:center;line-height:44px;font-family:serif;font-size:24px;\">严</div>"
+                + "<h2 style=\"margin:0 0 6px;text-align:center;font-family:serif;font-size:22px;letter-spacing:4px;\">小严漂亮</h2>"
+                + "<p style=\"margin:0 0 22px;text-align:center;font-size:12px;color:#9A9A9A;letter-spacing:2px;\">一器一用 · 各从其时</p>"
+                + "<p style=\"margin:0 0 14px;font-size:14px;line-height:1.8;\">你好，我们收到了使用 <b>小严</b> 登录的请求。</p>"
+                + "<div style=\"margin:18px 0;padding:18px 12px;text-align:center;background:#FBF6E9;"
+                + "border:1px dashed #D8C9A8;border-radius:14px;\">"
+                + "<div style=\"font-size:12px;color:#6B6B6B;letter-spacing:2px;\">本次登录验证码</div>"
+                + "<div style=\"margin-top:8px;font-size:34px;letter-spacing:10px;font-weight:700;color:#A83232;"
+                + "font-family:'Courier New',monospace;\">" + code + "</div>"
+                + "</div>"
+                + "<p style=\"margin:0 0 8px;font-size:13px;line-height:1.8;color:#6B6B6B;\">有效期 "
+                + ttlMinutes + " 分钟，请勿转发给他人。若非本人操作，请忽略本邮件。</p>"
+                + "<div style=\"margin-top:22px;padding-top:14px;border-top:1px solid #E5DFD3;text-align:center;"
+                + "font-size:11px;color:#9A9A9A;letter-spacing:1px;\">小严漂亮 · 个人研究学习用途</div>"
+                + "</div></div>";
     }
 
     private static final class CodeEntry {

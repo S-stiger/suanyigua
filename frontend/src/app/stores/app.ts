@@ -4,7 +4,7 @@ import { api } from '../../shared/api/request';
 import { clearHistory, loadHistory, saveHistory, type CastRecord } from '../../divination/utils/storage';
 import { auth } from './auth';
 
-export type Screen = 'menu' | 'home' | 'ask' | 'cast' | 'result' | 'history' | 'slot' | 'admin' | 'points';
+export type Screen = 'menu' | 'home' | 'ask' | 'cast' | 'result' | 'history' | 'slot' | 'admin' | 'points' | 'adminCodes' | 'leaderboard';
 
 export interface ModalState {
   title: string;
@@ -99,7 +99,7 @@ export function closeBook(): void {
 /** 后端只做持久化备份；前端历史仍以 localStorage 为准，不跳转、不刷新列表。 */
 function reportRecord(record: CastRecord): void {
   if (!auth.loggedIn) return;
-  void api<{ id: number }>('/xiaoyan/records', {
+  void api<{ id: number }>('/divination/records', {
     method: 'POST',
     body: {
       question: record.question,

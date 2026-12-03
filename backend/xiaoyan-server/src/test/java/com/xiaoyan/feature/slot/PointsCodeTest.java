@@ -53,7 +53,7 @@ class PointsCodeTest {
 
     @Test
     void generateListAndRedeemOnce() throws Exception {
-        // 普通用户不能生成，也不能查看秘钥列表
+        // 普通用户不能生成，也不能查看兑换码列表
         JsonNode forbidden = call(post("/api/laohuji/codes")
                 .header("Authorization", userToken)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"points\":88}"));
@@ -81,7 +81,7 @@ class PointsCodeTest {
         Integer dbPoints = jdbc.queryForObject("select points from laohuji where user_id=9101", Integer.class);
         assertEquals(95, dbPoints);
 
-        // 同一秘钥二次兑换被拒，积分不变
+        // 同一兑换码二次兑换被拒，积分不变
         JsonNode again = call(post("/api/laohuji/codes/redeem")
                 .header("Authorization", userToken)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -89,7 +89,7 @@ class PointsCodeTest {
         assertTrue(again.path("code").asInt() != 0);
         assertEquals(95, jdbc.queryForObject("select points from laohuji where user_id=9101", Integer.class));
 
-        // 不存在的秘钥被拒
+        // 不存在的兑换码被拒
         JsonNode missing = call(post("/api/laohuji/codes/redeem")
                 .header("Authorization", userToken)
                 .contentType(MediaType.APPLICATION_JSON)

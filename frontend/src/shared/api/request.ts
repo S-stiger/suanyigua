@@ -1,11 +1,14 @@
-/** 统一 API 客户端：浏览器直接访问后端，token 保存在 localStorage。 */
+/** 统一 API 客户端：同域相对路径访问后端，token 保存在 localStorage。 */
 
+// 默认走同域 /api（生产由后端同时提供静态页面与接口），仅前后端分离部署时才用
+// VITE_API_BASE_URL 指定绝对地址。开发时 Vite 已把 /api 代理到 localhost:8080。
 export const API_BASE =
   (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ??
-  'http://localhost:8080/api';
+  '/api';
 
 const TOKEN_KEY = 'syg_token';
 const EMAIL_KEY = 'syg_user_email';
+const NAME_KEY = 'syg_user_name';
 const ROLE_KEY = 'syg_user_role';
 
 interface ApiEnvelope<T> {
@@ -32,10 +35,11 @@ export function getToken(): string | null {
   }
 }
 
-export function saveSession(token: string, email: string, role: string): void {
+export function saveSession(token: string, email: string, role: string, name = ''): void {
   try {
     localStorage.setItem(TOKEN_KEY, token);
     localStorage.setItem(EMAIL_KEY, email);
+    localStorage.setItem(NAME_KEY, name);
     localStorage.setItem(ROLE_KEY, role);
   } catch {
     // 隐私模式下不可写：本次会话仍可用，刷新后需重新登录
@@ -46,6 +50,7 @@ export function clearSession(): void {
   try {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(EMAIL_KEY);
+    localStorage.removeItem(NAME_KEY);
     localStorage.removeItem(ROLE_KEY);
   } catch {
     // ignore
@@ -55,6 +60,14 @@ export function clearSession(): void {
 export function cachedEmail(): string {
   try {
     return localStorage.getItem(EMAIL_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function cachedName(): string {
+  try {
+    return localStorage.getItem(NAME_KEY) ?? '';
   } catch {
     return '';
   }

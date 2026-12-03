@@ -22,8 +22,8 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * 积分秘钥：管理员生成（设置积分数）→ 复制发给用户 → 用户登录后兑换。
- * 兑换用条件更新 used_by IS NULL 保证一个秘钥只能成功一次；积分入账与标记使用同一事务。
+ * 积分兑换码：管理员生成（设置积分数）→ 复制发给用户 → 用户登录后兑换。
+ * 兑换用条件更新 used_by IS NULL 保证一个兑换码只能成功一次；积分入账与标记使用同一事务。
  */
 @Service
 public class PointsCodeService {
@@ -43,7 +43,7 @@ public class PointsCodeService {
         this.configService = configService;
     }
 
-    /** 管理员生成秘钥，返回可直接复制的明文。 */
+    /** 管理员生成兑换码，返回可直接复制的明文。 */
     public PointsCodeVO generate(Long adminId, Integer points) {
         if (points == null || points < 1 || points > MAX_POINTS) {
             throw new BusinessException(400, "积分数必须在 1 ~ " + MAX_POINTS + " 之间");
@@ -60,10 +60,10 @@ public class PointsCodeService {
                 // 极小概率重号，换一个再试
             }
         }
-        throw new BusinessException(500, "秘钥生成失败，请重试");
+        throw new BusinessException(500, "兑换码生成失败，请重试");
     }
 
-    /** 管理端秘钥列表：按创建时间倒序，最多 100 条。 */
+    /** 管理端兑换码列表：按创建时间倒序，最多 100 条。 */
     public List<PointsCodeVO> list() {
         List<PointsCode> rows = codeMapper.selectList(new LambdaQueryWrapper<PointsCode>()
                 .orderByDesc(PointsCode::getId)
@@ -75,7 +75,7 @@ public class PointsCodeService {
         return result;
     }
 
-    /** 普通用户兑换：秘钥存在、未使用，积分原子入账。 */
+    /** 普通用户兑换：兑换码存在、未使用，积分原子入账。 */
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> redeem(Long userId, String rawCode) {
         String code = rawCode == null ? "" : rawCode.trim()
@@ -83,10 +83,10 @@ public class PointsCodeService {
         PointsCode entity = codeMapper.selectOne(
                 new LambdaQueryWrapper<PointsCode>().eq(PointsCode::getCode, code));
         if (entity == null) {
-            throw new BusinessException(400, "秘钥不存在，请检查后重试");
+            throw new BusinessException(400, "兑换码不存在，请检查后重试");
         }
         if (entity.getUsedBy() != null) {
-            throw new BusinessException(400, "该秘钥已被兑换");
+            throw new BusinessException(400, "该兑换码已被兑换");
         }
 
         int claimed = codeMapper.update(null, new LambdaUpdateWrapper<PointsCode>()
@@ -95,7 +95,7 @@ public class PointsCodeService {
                 .set(PointsCode::getUsedBy, userId)
                 .set(PointsCode::getUsedAt, LocalDateTime.now()));
         if (claimed == 0) {
-            throw new BusinessException(400, "该秘钥已被兑换");
+            throw new BusinessException(400, "该兑换码已被兑换");
         }
 
         ensureAccount(userId);

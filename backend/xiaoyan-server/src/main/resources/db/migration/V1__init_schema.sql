@@ -1,4 +1,5 @@
--- 算一卦后端：首版三张表
+-- Flyway V1：小严漂亮初始表结构（user / divination_record / laohuji / slot_config / points_code）
+-- 新库由 Flyway 自动执行；已有旧库通过 baseline-on-migrate=true, baseline-version=1 跳过本版本。
 -- MySQL 8 可直接执行；建库：CREATE DATABASE IF NOT EXISTS xiaoyan DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `user` (

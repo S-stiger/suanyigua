@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import NavBar from '../../shared/components/NavBar.vue';
 import { app, go, type Screen } from '../stores/app';
-import { auth, openLogin } from '../stores/auth';
+import { auth, ensureAuth, openLogin } from '../stores/auth';
 
-function enterFeature(screen: Screen): void {
+async function enterFeature(screen: Screen): Promise<void> {
+  await ensureAuth();
   if (!auth.loggedIn) {
     openLogin(() => go(screen));
     return;
@@ -15,17 +16,6 @@ function enterFeature(screen: Screen): void {
 <template>
   <section class="screen menu-screen" v-show="app.screen === 'menu'">
     <NavBar title="功能菜单" />
-
-    <div class="menu-head">
-      <svg class="menu-taiji" viewBox="0 0 80 80" aria-hidden="true">
-        <circle cx="40" cy="40" r="36" fill="#F7F4ED" stroke="#C9B896" stroke-width="1" />
-        <path d="M40 4 A36 36 0 0 1 40 76 A18 18 0 0 1 40 40 A18 18 0 0 0 40 4 Z" fill="#2B2B2B" />
-        <circle cx="40" cy="22" r="5" fill="#2B2B2B" />
-        <circle cx="40" cy="58" r="5" fill="#F7F4ED" />
-      </svg>
-      <h1>所有功能</h1>
-      <p>一器一用 · 各从其时</p>
-    </div>
 
     <div class="feature-list">
       <button class="feature-card" type="button" @click="enterFeature('home')">
@@ -40,7 +30,7 @@ function enterFeature(screen: Screen): void {
         </span>
         <span class="feature-body">
           <b>算一卦</b>
-          <small>铜钱六爻 · 周易逐卦解读</small>
+          <small>铜钱六爻 · 每次 1 积分</small>
         </span>
         <span class="feature-arrow" aria-hidden="true">›</span>
       </button>
@@ -71,23 +61,40 @@ function enterFeature(screen: Screen): void {
           </svg>
         </span>
         <span class="feature-body">
-          <b>积分秘钥</b>
-          <small>输入秘钥 · 兑换积分</small>
+          <b>积分兑换</b>
+          <small>输入兑换码 · 领取积分</small>
         </span>
         <span class="feature-arrow" aria-hidden="true">›</span>
       </button>
 
-      <button v-if="auth.role === 'ADMIN'" class="feature-card" type="button" @click="enterFeature('admin')">
+      <button class="feature-card" type="button" @click="enterFeature('leaderboard')">
         <span class="feature-icon">
           <svg viewBox="0 0 48 48" aria-hidden="true">
-            <circle cx="24" cy="24" r="18" fill="none" stroke="#B8873A" stroke-width="2" />
-            <path d="M24 10l2.5 5.5 6 .8-4.4 4.2 1.1 6-5.2-2.8-5.2 2.8 1.1-6-4.4-4.2 6-.8z" fill="#A83232" />
-            <path d="M15 32h18" stroke="#B8873A" stroke-width="2" stroke-linecap="round" />
+            <path d="M15 9h18v10a9 9 0 0 1-18 0V9Z" fill="#F7F4ED" stroke="#B8873A" stroke-width="2" />
+            <path d="M15 12h-4a4 4 0 0 0 4 6M33 12h4a4 4 0 0 1-4 6" fill="none" stroke="#B8873A" stroke-width="2" />
+            <path d="M24 28v6M19 36h10" stroke="#A83232" stroke-width="2.5" stroke-linecap="round" />
+            <path d="m24 14 1.6 3.2 3.4.5-2.5 2.4.6 3.4L24 21.8l-3.1 1.7.6-3.4-2.5-2.4 3.4-.5L24 14Z" fill="#A83232" />
           </svg>
         </span>
         <span class="feature-body">
-          <b>参数配置</b>
-          <small>管理员 · 数值与积分秘钥</small>
+          <b>积分排行榜</b>
+          <small>全站排名 · 所有人可见</small>
+        </span>
+        <span class="feature-arrow" aria-hidden="true">›</span>
+      </button>
+
+      <button v-if="auth.role === 'ADMIN'" class="feature-card" type="button" @click="enterFeature('adminCodes')">
+        <span class="feature-icon">
+          <svg viewBox="0 0 48 48" aria-hidden="true">
+            <rect x="7" y="11" width="34" height="26" rx="5" fill="none" stroke="#B8873A" stroke-width="2" />
+            <path d="M14 20h6M14 27h10" stroke="#A83232" stroke-width="2" stroke-linecap="round" />
+            <circle cx="32" cy="25" r="5" fill="none" stroke="#A83232" stroke-width="2" />
+            <path d="M32 22v6M29.5 25h5" stroke="#A83232" stroke-width="1.5" stroke-linecap="round" />
+          </svg>
+        </span>
+        <span class="feature-body">
+          <b>生成兑换码</b>
+          <small>管理员 · 生成并复制兑换码</small>
         </span>
         <span class="feature-arrow" aria-hidden="true">›</span>
       </button>
@@ -103,12 +110,8 @@ function enterFeature(screen: Screen): void {
 
 <style scoped>
 .menu-screen { display: flex; flex-direction: column; }
-.menu-head { display: flex; flex-direction: column; align-items: center; margin-top: clamp(10px, 3vh, 26px); }
-.menu-taiji { width: clamp(56px, 10vh, 76px); height: clamp(56px, 10vh, 76px); filter: drop-shadow(0 4px 8px rgba(90, 60, 20, .14)); }
-.menu-head h1 { font-family: serif; font-size: clamp(20px, 3.6vh, 27px); letter-spacing: 8px; margin: calc(var(--gap) * .8) 0 2px; }
-.menu-head p { font-size: clamp(11px, 1.7vh, 13px); color: var(--muted); letter-spacing: 2px; margin: 0; }
 
-.feature-list { display: flex; flex-direction: column; gap: var(--gap); margin-top: clamp(16px, 4vh, 34px); }
+.feature-list { display: flex; flex-direction: column; gap: var(--gap); margin-top: clamp(12px, 2.5vh, 24px); }
 .feature-card { display: flex; align-items: center; gap: 14px; width: 100%; min-height: clamp(66px, 11vh, 88px); padding: 12px 14px; border: 1px solid var(--border); border-radius: 16px; background: var(--card); box-shadow: 0 4px 18px rgba(43, 43, 43, .05); text-align: left; color: var(--ink); transition: border-color .15s, transform .1s; }
 .feature-card:not(.coming):active { transform: scale(.99); }
 .feature-card:not(.coming):hover { border-color: var(--accent); }

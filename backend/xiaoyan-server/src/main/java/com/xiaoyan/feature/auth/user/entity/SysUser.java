@@ -16,6 +16,9 @@ public class SysUser {
 
     private String email;
 
+    /** 用户名称：注册时填写，排行榜展示；老账号可为 NULL */
+    private String name;
+
     private String ip;
 
     private String password;
@@ -55,6 +58,14 @@ public class SysUser {
 
     public void setEmail(String email) {
         this.email = email;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public void setName(String name) {
+        this.name = name;
     }
 
     public String getIp() {

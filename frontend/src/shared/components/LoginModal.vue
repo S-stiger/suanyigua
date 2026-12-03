@@ -1,19 +1,29 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from 'vue';
-import { auth, closeLogin, loginWithCode, sendLoginCode } from '../../app/stores/auth';
+import { computed, onUnmounted, ref, watch } from 'vue';
+import { auth, closeLogin, isEmailRegistered, loginWithCode, sendLoginCode } from '../../app/stores/auth';
 import { ApiError } from '../api/request';
 
 const email = ref('');
+const displayName = ref('');
 const code = ref('');
 const error = ref('');
 const busy = ref(false);
 const sent = ref(false);
 const devCode = ref('');
 const countdown = ref(0);
+const isNewUser = ref(false);
+const emailChecked = ref(false);
 let timer: number | undefined;
 
 const emailOk = computed(() => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim()));
 const codeOk = computed(() => /^\d{6}$/.test(code.value.trim()));
+
+// 换邮箱后清掉上一次的判断，避免名称框沿用旧邮箱的结果
+watch(email, () => {
+  isNewUser.value = false;
+  emailChecked.value = false;
+  displayName.value = '';
+});
 
 function messageOf(e: unknown): string {
   return e instanceof ApiError ? e.message : '操作失败，请稍后重试';
@@ -27,7 +37,18 @@ async function send(): Promise<void> {
   }
   busy.value = true;
   try {
-    const localCode = await sendLoginCode(email.value.trim().toLowerCase());
+    // 点「获取验证码」时才校验是否新用户：仅新用户显示名称输入框
+    const normalized = email.value.trim().toLowerCase();
+    try {
+      const registered = await isEmailRegistered(normalized);
+      isNewUser.value = !registered;
+      emailChecked.value = true;
+    } catch {
+      // 查询失败时先展示名称框，但不强制必填，避免后端不可用时卡住老用户
+      isNewUser.value = true;
+      emailChecked.value = false;
+    }
+    const localCode = await sendLoginCode(normalized);
     sent.value = true;
     devCode.value = localCode ?? '';
     if (localCode) code.value = localCode;
@@ -53,9 +74,13 @@ async function submit(): Promise<void> {
     error.value = '请填写邮箱与 6 位验证码';
     return;
   }
+  if (emailChecked.value && isNewUser.value && !displayName.value.trim()) {
+    error.value = '请填写名称';
+    return;
+  }
   busy.value = true;
   try {
-    await loginWithCode(email.value.trim().toLowerCase(), code.value.trim());
+    await loginWithCode(email.value.trim().toLowerCase(), code.value.trim(), displayName.value.trim());
   } catch (e) {
     error.value = messageOf(e);
   } finally {
@@ -71,13 +96,18 @@ onUnmounted(() => {
 <template>
   <div v-if="auth.loginOpen" class="login-mask" role="dialog" aria-modal="true" aria-label="登录">
     <div class="login-panel">
-      <div class="seal">易</div>
+      <div class="seal">严</div>
       <h3>登录后开始使用</h3>
       <p class="lead">邮箱验证即注册 · 登录有效期 7 天</p>
 
       <label class="field">
         <span>邮箱</span>
         <input v-model="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" />
+      </label>
+
+      <label v-if="isNewUser" class="field">
+        <span>名称</span>
+        <input v-model="displayName" type="text" maxlength="32" autocomplete="nickname" placeholder="排行榜展示的名称" />
       </label>
 
       <div class="code-row">
@@ -97,7 +127,7 @@ onUnmounted(() => {
         {{ busy ? '请稍候…' : '登录 / 注册' }}
       </button>
       <button class="skip" type="button" @click="closeLogin">稍后再说</button>
-      <p class="tip">未注册邮箱验证后自动创建账号；仅用于保存本人起卦记录。</p>
+      <p class="tip">未注册邮箱验证后自动创建账号；名称用于积分排行榜展示，起卦记录仍保存在本机。</p>
     </div>
   </div>
 </template>
@@ -152,7 +182,8 @@ onUnmounted(() => {
 }
 .field input:focus { border-color: var(--accent); }
 .code-row { display: flex; align-items: flex-end; gap: 8px; }
-.code-row .field { flex: 1; min-width: 0; }
+/* 去掉 label 的下方外边距，否则按钮底部会比输入框低 10px */
+.code-row .field { flex: 1; min-width: 0; margin-bottom: 0; }
 .send-btn {
   height: 40px;
   padding: 0 10px;

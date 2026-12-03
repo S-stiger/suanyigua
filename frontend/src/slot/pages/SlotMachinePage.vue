@@ -5,25 +5,37 @@
  */
 import { onMounted, onBeforeUnmount, ref } from 'vue';
 import { slotApi } from '../api/slotApi';
-import { createSlotGame } from '../engine/slotGame';
+import { createSlotGame, type SlotGameController } from '../engine/slotGame';
 import '../styles/slot.css';
 import { app, go } from '../../app/stores/app';
+import { auth, openLogin } from '../../app/stores/auth';
+import { onScreenEnter } from '../../app/stores/screenEnter';
 
 const root = ref<HTMLElement | null>(null);
-let controller: { start: () => Promise<void>; destroy: () => void } | null = null;
+let controller: SlotGameController | null = null;
 
+// 只创建一次引擎（事件绑定一次）；每次进入页面再刷新配置与账户
 onMounted(() => {
   if (!root.value) return;
   const scope = root.value;
   const $ = (id: string) => scope.querySelector<HTMLElement>('#' + id)!;
-  const game = createSlotGame({
+  controller = createSlotGame({
     root: scope,
     $,
     api: slotApi,
     goBack: () => go('menu'),
+    openAdmin: () => go('admin'),
+    isAdmin: () => auth.role === 'ADMIN',
   });
-  controller = game;
-  void game.start();
+});
+
+onScreenEnter('slot', () => {
+  if (!auth.loggedIn) {
+    go('menu');
+    openLogin(() => go('slot'));
+    return;
+  }
+  void controller?.start();
 });
 
 onBeforeUnmount(() => controller?.destroy());
@@ -38,7 +50,7 @@ onBeforeUnmount(() => controller?.destroy());
         <div class="nav-title">老 虎 机</div>
         <div class="nav-side">
           <button class="nav-btn" id="soundBtn">♪ 音效</button>
-          <button class="nav-btn" id="debugBtn">调参</button>
+          <button v-if="auth.role === 'ADMIN'" class="nav-btn" id="debugBtn">调参</button>
           <button class="nav-btn" id="rulesBtn">规则</button>
         </div>
       </header>
@@ -66,8 +78,8 @@ onBeforeUnmount(() => controller?.destroy());
       <!-- 押注 -->
       <div class="bet-panel" id="betPanel"></div>
       <div class="bet-foot">
-        <span class="total">总押注 <b id="totalBet">0</b> / 500</span>
-        <button class="clear-btn" id="clearBtn">全部押分 +1</button>
+        <span class="total">总押注 <b id="totalBet">0</b></span>
+        <button class="clear-btn" id="clearBtn" style="display:none">全部押分 +1</button>
       </div>
 
       <button class="spin-btn" id="spinBtn" disabled>请 先 押 分</button>
@@ -121,33 +133,6 @@ onBeforeUnmount(() => controller?.destroy());
         </div>
       </div>
 
-      <!-- 调参 -->
-      <div class="overlay" id="debugOverlay">
-        <div class="modal">
-          <div class="modal-head"><h3>研 究 调 参</h3><button class="modal-close" data-close="debugOverlay">×</button></div>
-          <div class="modal-body">
-            <div class="debug-row"><label>停格符号</label><select id="dbgStop"></select></div>
-            <div class="debug-row"><label>特殊奖</label><select id="dbgSpecial"></select></div>
-            <div class="debug-row"><label>送灯次数</label><select id="dbgFree"></select></div>
-            <div class="debug-row"><label>比倍结果</label><select id="dbgDouble"></select></div>
-            <div class="debug-presets">
-              <button data-preset="grandSlam">大满贯</button>
-              <button data-preset="nineLights">九莲宝灯</button>
-              <button data-preset="bigThree">大三元</button>
-              <button data-preset="bigFour">大四喜</button>
-              <button data-preset="smallThree">小三元</button>
-              <button data-preset="train">开火车</button>
-              <button data-preset="luckyEat">幸运格吃掉</button>
-              <button data-preset="free">演示送灯</button>
-            </div>
-            <div class="debug-note">以上仅影响本地原型演示，方便逐一查看演出；正式玩法全部由服务端决定。调参面板不属于产品界面。</div>
-          </div>
-          <div class="modal-foot">
-            <button class="primary" data-close="debugOverlay">完成</button>
-          </div>
-        </div>
-      </div>
-    
     </div>
   </section>
 </template>

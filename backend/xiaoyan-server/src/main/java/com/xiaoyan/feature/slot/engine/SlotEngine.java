@@ -10,7 +10,7 @@ import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * 纯函数游戏引擎：输入配置 + 押注，输出完整结果。无 Spring / DB 依赖，便于单测。
- * 服务端权威：停格索引、大小赔率、幸运格触发/吃掉、特殊奖、送灯、比倍数字全在这里生成。
+ * 服务端权威：停格索引、大小赔率、幸运格特殊奖/被吃掉（按权重）、送灯、比倍数字全在这里生成。
  */
 public final class SlotEngine {
 
@@ -64,39 +64,41 @@ public final class SlotEngine {
         outcome.rounds.add(paid);
         outcome.special = paid.special;
         outcome.specialWin = paid.specialWin;
-        outcome.canDouble = paid.roundWin > 0;
-        outcome.doubleBase = paid.roundWin;
         outcome.reward += paid.roundWin;
 
-        // 送灯：保留押注，免费再跑；送灯轮派彩直接入账，不参与比倍
+        // 送灯：保留押注免费再跑。触发送灯时，付费轮与所有送灯轮的派彩一并留作比倍本金，
+        // 落袋前都不加回积分，保证「两次收益都带入猜大小」且不会重复入账。
         int free = rollFreeCount(config);
         outcome.freeSpins = free;
+        int doubleBase = paid.roundWin;
         for (int i = 0; i < free; i++) {
             Round r = round(config, bets, total);
             outcome.rounds.add(r);
             outcome.reward += r.roundWin;
+            doubleBase += r.roundWin;
         }
+        outcome.doubleBase = Math.max(0, doubleBase);
+        outcome.canDouble = outcome.doubleBase > 0;
         return outcome;
     }
 
     /** 生成单轮结果 */
     private static Round round(SlotConfig config, Map<String, Integer> bets, int total) {
         Round r = new Round();
-        int idx = ThreadLocalRandom.current().nextInt(config.board.size());
+        int idx = pickCellIndex(config);
         SlotConfig.Cell cell = config.board.get(idx);
         r.stopIndex = idx;
         r.stopSymbol = cell.sym;
         r.size = cell.size;
 
         if ("lucky".equals(cell.size)) {
-            // 幸运格：可能触发特殊奖，也可能被吃掉；幸运格不属于任何押注门，基础派彩为 0
-            if (ThreadLocalRandom.current().nextDouble() < config.luckyTriggerP) {
-                SlotConfig.Special sp = rollSpecial(config);
-                if (sp != null) {
-                    r.luckyHit = true;
-                    r.special = sp.id;
-                    r.specialWin = Math.round((long) total * sp.mult);
-                }
+            // 幸运格：特殊奖与「被吃掉」同池按权重互斥抽取；幸运格不属于任何押注门，基础派彩为 0。
+            // 抽到 eaten（或倍率为 0）即本轮无奖，special 保持 null，前端据此播放「被吃掉」演出。
+            SlotConfig.Special sp = rollSpecial(config);
+            if (sp != null && !"eaten".equals(sp.id) && sp.mult > 0) {
+                r.luckyHit = true;
+                r.special = sp.id;
+                r.specialWin = Math.round((long) total * sp.mult);
             }
             r.roundWin = r.specialWin;
             return r;
@@ -109,6 +111,35 @@ public final class SlotEngine {
         r.baseWin = r.bet * odd;
         r.roundWin = r.baseWin;
         return r;
+    }
+
+    /**
+     * 按每格命中权重抽停格索引；权重缺失（老配置）按默认 100 处理。
+     * 全部为 0 时退化为等概率，保证引擎永远不会崩。
+     */
+    private static int pickCellIndex(SlotConfig config) {
+        int n = config.board.size();
+        long total = 0;
+        for (SlotConfig.Cell cell : config.board) {
+            if (cell != null && cell.hitWeight > 0) {
+                total += cell.hitWeight;
+            }
+        }
+        if (total <= 0) {
+            return ThreadLocalRandom.current().nextInt(n);
+        }
+        long roll = (long) (ThreadLocalRandom.current().nextDouble() * total);
+        long acc = 0;
+        for (int i = 0; i < n; i++) {
+            SlotConfig.Cell cell = config.board.get(i);
+            if (cell != null && cell.hitWeight > 0) {
+                acc += cell.hitWeight;
+                if (roll < acc) {
+                    return i;
+                }
+            }
+        }
+        return n - 1;
     }
 
     /** 按权重互斥抽一个特殊奖 */
@@ -154,9 +185,34 @@ public final class SlotEngine {
         return config.freeSpin.times.get(0).count;
     }
 
-    /** 比倍：服务端出 1~12（返回数字，供展示与判定同源） */
+    /**
+     * 比倍：服务端出 1~bigMax 的数字，供展示与判定同源。
+     * 老配置没有 winP（默认 0.5）时保持原有均匀分布。
+     */
     public static int doubleNumber(SlotConfig config) {
-        return ThreadLocalRandom.current().nextInt(config.doubleRule.bigMax) + 1;
+        return doubleNumber(config, null);
+    }
+
+    /**
+     * 按猜中概率 winP 生成比倍数字。
+     * winP 表示「玩家猜的方向被命中」的概率：先抛硬币决定本次是否命中，
+     * 再在对应区间（小 1~smallMax / 大 bigMin~bigMax）内均匀取数，
+     * 这样展示的数字与 doubleWin 的判定天然一致，且长期猜中率收敛到 winP。
+     */
+    public static int doubleNumber(SlotConfig config, String guess) {
+        int smallMax = config.doubleRule.smallMax;
+        int bigMin = config.doubleRule.bigMin;
+        int bigMax = config.doubleRule.bigMax;
+        double winP = config.doubleRule.winP;
+        if (guess == null || (!"small".equals(guess) && !"big".equals(guess))) {
+            return ThreadLocalRandom.current().nextInt(bigMax) + 1;
+        }
+        boolean wantSmall = "small".equals(guess);
+        boolean hit = ThreadLocalRandom.current().nextDouble() < winP;
+        if (wantSmall == hit) {
+            return ThreadLocalRandom.current().nextInt(smallMax) + 1;
+        }
+        return ThreadLocalRandom.current().nextInt(bigMin, bigMax + 1);
     }
 
     /** 判断猜大小是否命中：number 与展示同源 */

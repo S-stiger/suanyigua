@@ -7,10 +7,15 @@ spring:
     username: sa
     password:
     driver-class-name: org.h2.Driver
+  # Flyway 7 不支持 H2 2.x；测试库改用 spring.sql.init 执行同一份迁移脚本（V1 + V2）
+  flyway:
+    enabled: false
   sql:
     init:
       mode: always
-      schema-locations: classpath:schema.sql
+      # 多个测试上下文共用同一个内存库；V2 的 ALTER 重复执行会报列已存在，忽略后表结构已由首次执行建好
+      continue-on-error: true
+      schema-locations: classpath:db/migration/V1__init_schema.sql,classpath:db/migration/V2__add_user_name.sql
   mail:
     host:
   jackson:

@@ -4,7 +4,7 @@ import com.xiaoyan.feature.slot.points.entity.PointsCode;
 
 import java.time.format.DateTimeFormatter;
 
-/** 管理端展示用秘钥视图，日期统一为字符串，避免前端解析 LocalDateTime 差异。 */
+/** 管理端展示用兑换码视图，日期统一为字符串，避免前端解析 LocalDateTime 差异。 */
 public class PointsCodeVO {
 
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");

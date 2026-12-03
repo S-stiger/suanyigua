@@ -7,7 +7,7 @@ import com.baomidou.mybatisplus.annotation.TableName;
 
 import java.time.LocalDateTime;
 
-/** 积分秘钥：管理员生成后可复制发给普通用户，每个秘钥仅可兑换一次。 */
+/** 积分兑换码：管理员生成后可复制发给普通用户，每个兑换码仅可兑换一次。 */
 @TableName("points_code")
 public class PointsCode {
 

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --host",
     "build": "vue-tsc --noEmit && vite build",
+    "build:backend": "npm run build && node scripts/copy-dist.mjs",
     "preview": "vite preview --host",
     "test": "vitest run",
     "test:watch": "vitest",

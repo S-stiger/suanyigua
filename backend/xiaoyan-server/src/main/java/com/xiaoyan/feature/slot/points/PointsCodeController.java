@@ -16,7 +16,7 @@ import javax.validation.Valid;
 import java.util.List;
 import java.util.Map;
 
-/** 积分秘钥接口：生成/列表仅管理员，兑换任意已登录用户。 */
+/** 积分兑换码接口：生成/列表仅管理员，兑换任意已登录用户。 */
 @RestController
 @RequestMapping("/api/laohuji/codes")
 public class PointsCodeController {
@@ -29,14 +29,14 @@ public class PointsCodeController {
         this.adminGuard = adminGuard;
     }
 
-    /** 管理员生成秘钥（可复制发给用户）。 */
+    /** 管理员生成兑换码（可复制发给用户）。 */
     @PostMapping
     public ApiResponse<PointsCodeVO> generate(@Valid @RequestBody CreateCodeRequest request) {
         Long adminId = adminGuard.require().getId();
         return ApiResponse.ok(service.generate(adminId, request.getPoints()));
     }
 
-    /** 管理员查看已生成秘钥及兑换状态。 */
+    /** 管理员查看已生成兑换码及兑换状态。 */
     @GetMapping
     public ApiResponse<List<PointsCodeVO>> list() {
         adminGuard.require();

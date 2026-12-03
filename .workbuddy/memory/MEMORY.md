@@ -1,25 +1,45 @@
 # 小严漂亮 · 项目长期记忆
 
+## 用户偏好
+- 2026-12-03：用户先说「后续不需要启动和构建」，随后补充「改动完还是跑一下编译」——代码改动后要主动跑编译验证（前端 `npm run build`、后端 `mvn -DskipFrontend=true clean test`），但仍**不启动服务**、不主动打 zip/部署；纯文档改动可跳过。
+
 ## 项目定位
 - 用户明确：本项目是个人**研究学习**用途，不考虑法律与监管。文档里不写合规/法务/监管/博彩红线内容，此前相关表述已清理；只保留"研究学习用途"定位与用户明确要的产品行为（如算一卦不预测生男生女）。
 - 技术栈：前端 Vue 3 + Vite + TS（H5，390px 单屏，宣纸/墨色/朱砂）；后端 Java Spring Boot 2.7 + MyBatis-Plus + MySQL，H2 测试；邮箱验证码登录 7 天，token 存库+缓存；缓存抽象 CacheStore（内存默认，Redis 可拔插）。
-- 目录：frontend/、backend/、docs/。后端是 Maven 多模块：`backend/pom.xml` 为父聚合工程（packaging=pom），现有服务在 `backend/xiaoyan-server/`，SQL 升级脚本在根 `backend/sql/`；新增后端模块时并列建目录并在根 pom 的 modules 登记。两端均按功能域组织：前端 `src/app`（启动/状态/菜单）、`src/shared`（跨功能复用）、`src/divination`、`src/slot`；后端 `com.xiaoyan.feature.{auth,divination,slot}` + `common/` + `infra/`。新增功能不得散落在全局 pages/domain/cache 等目录。
+- 接口地址：前端一律用同域相对路径 `/api`（`request.ts` 默认），**不写死 localhost**；开发环境靠 `vite.config.ts` 的 `server.proxy` 转发到 8080，生产由后端同域提供静态页+接口；仅前后端不同域部署时才设 `VITE_API_BASE_URL`。
+- 目录：frontend/、backend/、docs/。后端是 Maven 多模块：`backend/pom.xml` 为父聚合工程（packaging=pom），现有服务在 `backend/xiaoyan-server/`；DDL 由 Flyway 统一放在 `xiaoyan-server/src/main/resources/db/migration/`，不再有 `backend/sql/`；新增后端模块时并列建目录并在根 pom 的 modules 登记。两端均按功能域组织：前端 `src/app`（启动/状态/菜单）、`src/shared`（跨功能复用）、`src/divination`、`src/slot`；后端 `com.xiaoyan.feature.{auth,divination,slot}` + `common/` + `infra/`。新增功能不得散落在全局 pages/domain/cache 等目录。
+- 前端页面生命周期：页面常驻挂载 + v-show，`onMounted` 只在应用启动时跑一次；数据加载/权限判断统一用 `onScreenEnter`（`app/stores/screenEnter.ts`），进入页面且 `auth.checking=false` 时才执行，离开再进会刷新。老虎机引擎只创建/绑定一次，进入时刷新账户与配置。`initAuth()` 幂等，后端暂时不可用保留缓存身份，避免刷新误弹登录。
+
+## 构建与交付（2026-12-03 定稿）
+- Flyway 锁 7.15.0（社区版 8+ 不支持 MySQL 5.7）；测试侧关闭 Flyway，用 `spring.sql.init` 跑同一份 V1 脚本（H2 2.1.214）。
+- 前端 `npm run build:backend` = 构建 + `scripts/copy-dist.mjs` 复制 dist 到后端 `src/main/resources/static/`（gitignore）。后端 `mvn package` 自动调用，`-DskipFrontend=true` 可跳过。
+- 后端交付是瘦 jar（PropertiesLauncher，约 250 KB）+ zip：zip 内 `bin/`、`config/`、`db/migration/`、`lib/`（runtime 依赖）、`static/`（前端）分离；启动脚本 `java -Dloader.path=lib -jar xiaoyan-server.jar`；静态入口由 `spring.web.resources.static-locations: classpath:/static/,file:./static/,file:./src/main/resources/static/,file:./backend/xiaoyan-server/src/main/resources/static/` 提供，后两项兼容 IDEA 从模块根/仓库根直启（否则根路径 404）。
+- zip 生成方式：assembly 只出展开目录，再用 PowerShell `Compress-Archive` 压缩（本机归档加密策略会破坏 Java 写出的 zip）。
 
 ## 算一卦（已上线）
 - 六爻铜钱起卦：字=2/背=3，6 老阴动/7 少阳/8 少阴/9 老阳动，概率 1/8、3/8、3/8、1/8；六爻自下而上；动爻翻转得变卦。
 - 解读用 `questionFocus.ts` 按问题归类切视角（问事视角），不做吉凶断言；敏感问题（生男生女/疾病/号码）给边界说明并转安全视角。
 - 起卦动画：点击翻面、长按蓄力（影响时长不影响频率，摇壳 CSS 固定 0.4s）、铜钱入壳、散钱停留、克隆飞行到对应爻、六爻归书过渡；收集时原件即时隐藏防残影。
 - 全局：禁框选/长按菜单/拖拽；除解卦页外所有页面单屏不滚动；隐藏滚动条；顶部标题居中、返回仅图标；localStorage 存历史并静默 POST 备份。
+- 积分：算一卦每次消耗 1 账号积分，提问页点「下一步」先调 `POST /api/divination/consume` 服务端原子扣分（账户 `laohuji.user_id` 与用户绑定），不足则不进入起卦；静默备份接口为 `/api/divination/records`。
+- 登录弹窗首次进入时浮在功能菜单之上；验证码邮件标题固定「小严 登录验证码」，正文为宣纸色系 HTML 模板。功能菜单顶部不展示 logo/太极图，打开直接显示功能卡片。
+- 注册时填「名称」（≤32 字，新用户必填、老用户可留空或改名），存 `user.name`（Flyway V2）；名称用于积分排行榜展示，老账号回退脱敏邮箱。前端缓存 `syg_user_name`，`/auth/login` 与 `/me` 均返回 name。登录弹窗印章为「严」；点击「获取验证码」时调免登录接口 `GET /api/auth/check-email?email=` 判断是否新用户，**仅新用户显示名称框**（标签后无小字说明），老用户不显示；查询失败时保守显示但不强制必填。
+- 「积分排行榜」菜单所有用户可见：`Screen='leaderboard'`，`GET /api/laohuji/leaderboard` 按积分降序返回前 20 名 + 自己的名次；后端在 `feature/slot/rank/`。测试共用内存 H2 导致 V2 重复 ALTER，测试配置用 `spring.sql.init.continue-on-error: true` 忽略。
 
 ## 老虎机（设计定稿 v2.0，已完成）
 - **玩法形态（用户三次澄清后定稿）**：经典街机跑灯式水果机，不是三轴转轴。24 格灯盘 + 8 门押注 + 跑灯停格 + 倍率灯 + 特殊奖 + 比倍猜大小。v1.x 三轴版作废。
-- 积分：押注式（可输可赢），注册时即建账户并赠送默认 **20**（旧库未改过的 1000 启动时一次性迁移），救济金每日一次 500；积分主数据在 laohuji 表。管理员可生成带积分的**秘钥**（`points_code` 表），用户兑换一次性到账。
+- 积分：押注式（可输可赢），注册时即建账户并赠送默认 **20**（旧库未改过的 1000 启动时一次性迁移），救济金每日一次 500；积分主数据在 laohuji 表。管理员可生成带积分的**兑换码**（`points_code` 表），用户兑换一次性到账；用户侧页面叫「积分兑换」，管理员菜单叫「生成兑换码」。
 - 符号/赔率、灯盘序列、特殊奖概率、送灯、比倍的完整数值见 `docs/frontend/features/slot-machine/02-玩法与数值设计.md`（研究用可配合集中的服务端常量调参）。
 - 结果权威在服务端：停格/赔率/特殊奖/比倍数字都由服务端定，前端只播放动画；POST spin 带 clientId 幂等键防重复扣分。
+- 比倍本金 = 付费轮 + 所有送灯轮的派彩之和（触发送灯时两次收益都带入猜大小），落袋前都不进积分、前端显示「待落袋」；`SlotEngine.spin` 算 `doubleBase`，`SlotMachineService` 不再把送灯轮直接入账。
 - 待开发组件：SlotMachinePage / ReelBoard / BetPanel / DoublePanel / SymbolIcon / domain/slotMachine.ts；后端接口 GET account + POST spin/double/cashout/relief。
 - 状态：2026-12-02 **前后端已完成并验证通过**。交互原型在 `docs/prototypes/slot-machine-prototype.html`（正方形灯盘/大小水果/幸运格6特殊奖/比倍/9段真实音效，保留未动）。
 - 后端：`com.xiaoyan.feature.slot` 功能域（config/engine/dto/account/points），`slot_config` 单行 JSON 参数表；服务端权威 + clientId 幂等 + 原子扣分；比倍 number 与判定同源。管理员白名单 `XIAOYAN_ADMIN_EMAILS` → role=ADMIN，PUT config/reset 仅管理员可写。
 - 前端：`src/slot/`（engine/slotGame.js 工厂引擎 + slotAudio/slotIcons、api/slotApi.ts、styles/slot.css）+ `pages/SlotMachinePage.vue` + `AdminConfigPage.vue`。每局 spin 前先 GET config（管理员改动即时生效）。
 - 用户口径：说"概览参数"=游戏全部可调数值。管理员改参数要持久化 DB、改完立刻生效。
-- 积分秘钥：`points_code` 表 + `com.xiaoyan.feature.slot.points` 包；生成 `SYG-XXXX-XXXX-XXXX`，生成/列表仅 ADMIN，兑换任意登录用户；条件更新 `used_by IS NULL` + 原子加分保证一次兑换。前端 `src/slot/pages/PointsPage.vue` 兑换、`AdminConfigPage.vue` 生成/复制、`src/shared/utils/clipboard.ts` 复制回退；文档 `04-积分秘钥.md`。
-- 验证：后端 mvn test 12 项全绿；前端 npm test 45/45 + npm run build 通过。本地 Maven 命令见当日工作日志（JDK8u66+指定 repo）。
+- 积分兑换码：`points_code` 表 + `com.xiaoyan.feature.slot.points` 包；生成 `SYG-XXXX-XXXX-XXXX`，生成/列表仅 ADMIN，兑换任意登录用户；条件更新 `used_by IS NULL` + 原子加分保证一次兑换。前端 `src/slot/pages/PointsPage.vue` 兑换、`AdminCodesPage.vue`（管理员菜单「生成兑换码」）生成/复制、`src/shared/utils/clipboard.ts` 复制回退；文档 `04-积分兑换.md`。Flyway V1 里的旧「秘钥」注释不能改（校验和）。
+- 参数配置不在功能菜单：管理员在老虎机右上角「调参」（仅 ADMIN 可见）进入 `AdminConfigPage.vue`（Screen `admin`）；`slotGame.js` 通过 `ctx.openAdmin` 跳转。顶栏为三栏 grid，避免按钮遮挡标题；`slotAudio.js` 的 `playReal` 用 `state.on`（曾误写 `soundOn` 导致押分/音效/规则按钮全部抛 ReferenceError）。音效引擎：`slotAudio.js` 导出 `unlockAudio()`，必须在用户手势**同步栈**内调（bind 的 pointerdown/touchstart 捕获阶段 + doSpin 首行），否则移动端 iOS Safari/微信 WebView 的 AudioContext 在 `await` 后 resume 会静音；内部含 iOS `interrupted` 恢复 + 静音 buffer 解锁。
+- 水果押中音效：从 **5 句凤凰传奇经典歌词短句随机朗读一句**（「苍茫的天涯是我的爱」「绵绵的青山脚下花正开」「我在遥望，月亮之上」「乌蒙山连着山外山」「我从草原来，温暖你心怀」），用浏览器 `speechSynthesis` 中文人声，非原曲音频规避版权。原 3 秒「模仿儿童唱生日歌」、5 秒 CC0 女声片段均已弃用但后者仍留作兜底；`sfx.fruitWin()` 现在返回 Promise（`sayPromise` 监听 onend/onerror + 3.8s 超时兜底），`slotGame.js` 把该 Promise 记为 `songWait`，**进入下一送灯轮前先 `await songWait`**，等上一句歌词播完再继续，避免随机歌词被下一轮语音覆盖；重新进入页面 `runId++` 后等待处会校验 token 退出。幸运格「被吃掉」音改为柔和语音「哎呀，被吃掉了」+ 木琴下行三音（去掉刺耳方波和「嘟嘟」）。大满贯：24 格渐高音阶不循环，实体录音本身就是完整 jackpot 旋律，不再叠加长琶音。比倍落袋积分一律用服务端返回的 `points`，前端不再本地叠加本金；三种结算（猜错/上限/收手）都要清 `slot:double:{userId}` 缓存，否则重进会误恢复未落袋会话；每次进入页面清空残留 `.show`/飘字动画，避免「收手落袋」动画重播。背景音乐/其他音效维持原状。
+- 灯盘每格命中概率可调：`board[i].hitWeight`（默认 100），服务端 `SlotEngine.pickCellIndex` 按权重归一抽格，全 0 拒绝保存；调参页 24 格按游戏正方形坐标渲染，拖动/先点选再点目标换位，⇄ 切大小，下方权重输入实时显示概率；规则弹窗第六节展示当前 24 格概率，**仅 ADMIN 可见**（通过 `ctx.isAdmin` 实时判断）；默认全 100 = 旧版等概率 1/24。已移除总押注上限 `maxBetPerSpin`：每门最多压 9 分，总押注只受当前积分配额约束，调参页/老虎机页/规则文案/后端 spin 校验均无额外上限；老库配置 JSON 里残留该字段靠 `SlotConfig` **及全部嵌套类**的 `@JsonIgnoreProperties(ignoreUnknown = true)` 兼容（仅外层加会让 `Economy.maxBetPerSpin` 触发 500）。
+- 幸运格结果**没有独立触发概率**：`luckyTriggerP` 已彻底移除，`specials` 里新增 `id=eaten`（名称「被吃掉」、mult=0、cells 为空、默认 weight=80），6 特殊奖 + eaten 共 7 项同池按 `rollSpecial` 权重互斥抽取；抽到 eaten 时 `special=null`，前端照旧播「被吃掉」演出。默认权重合计 177 → 中奖约 54.8% / 吃掉约 45.2%（与旧 55/45 基本一致）。老库启动时 `SlotConfigService.migrateLegacyConfig` 自动把 `luckyTriggerP` 换算成 eaten 权重（`中奖权重×(1-p)/p`）并删除该字段，保留管理员改过的灯盘/赔率/权重。「被吃掉」权重允许调 0 关闭，倍率必须 0。调参页删除「幸运格触发概率」输入，特殊奖区块含 eaten 行并实时显示各项占比；规则弹窗占比表仅 ADMIN 可见。
+- 验证：后端 mvn test 21 项全绿；前端 npm test 45/45 + npm run build 通过。本地 Maven 命令见当日工作日志（JDK8u66+指定 repo）。

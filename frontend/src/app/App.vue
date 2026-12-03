@@ -10,8 +10,10 @@ import MenuPage from './pages/MenuPage.vue';
 import ResultPage from '../divination/pages/ResultPage.vue';
 import SlotMachinePage from '../slot/pages/SlotMachinePage.vue';
 import AdminConfigPage from '../slot/pages/AdminConfigPage.vue';
+import AdminCodesPage from '../slot/pages/AdminCodesPage.vue';
 import PointsPage from '../slot/pages/PointsPage.vue';
-import { app, closeBook, closeModal } from './stores/app';
+import LeaderboardPage from '../slot/pages/LeaderboardPage.vue';
+import { app, closeBook, closeModal, go } from './stores/app';
 import { auth, initAuth, openLogin } from './stores/auth';
 
 function confirmOk(): void {
@@ -22,7 +24,11 @@ function confirmOk(): void {
 
 onMounted(() => {
   void initAuth().then(() => {
-    if (!auth.loggedIn) openLogin();
+    if (!auth.loggedIn) {
+      // 首次进入先落到功能菜单，登录层浮在菜单之上
+      go('menu');
+      openLogin();
+    }
   });
 });
 </script>
@@ -53,7 +59,9 @@ onMounted(() => {
     <HistoryPage />
     <SlotMachinePage />
     <AdminConfigPage />
+    <AdminCodesPage />
     <PointsPage />
+    <LeaderboardPage />
 
     <div id="flyLayer"></div>
 

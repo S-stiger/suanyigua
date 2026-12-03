@@ -4,6 +4,8 @@ export interface SlotGameContext {
   $: (id: string) => HTMLElement;
   api: unknown;
   goBack: () => void;
+  openAdmin?: () => void;
+  isAdmin?: () => boolean;
 }
 export interface SlotGameController {
   start: () => Promise<void>;

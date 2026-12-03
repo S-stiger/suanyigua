@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import javax.servlet.http.HttpServletRequest;
@@ -40,7 +41,14 @@ public class AuthController {
     /** 验证码正确即完成注册或登录，返回 7 天有效的 token。 */
     @PostMapping("/login")
     public ApiResponse<LoginVO> login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
-        return ApiResponse.ok(authService.login(request.getEmail(), request.getCode(), clientIp(http)));
+        return ApiResponse.ok(authService.login(request.getEmail(), request.getCode(),
+                request.getName(), clientIp(http)));
+    }
+
+    /** 判断邮箱是否已注册：新用户需要填名称，老用户不需要。 */
+    @GetMapping("/check-email")
+    public ApiResponse<Map<String, Object>> checkEmail(@RequestParam String email) {
+        return ApiResponse.ok(authService.emailStatus(email));
     }
 
     /** 前端启动时判断登录态；未登录返回 code=401。 */
@@ -49,6 +57,7 @@ public class AuthController {
         SysUser user = authService.current();
         Map<String, Object> data = new HashMap<>();
         data.put("email", user.getEmail());
+        data.put("name", user.getName());
         data.put("role", user.getRole());
         return ApiResponse.ok(data);
     }

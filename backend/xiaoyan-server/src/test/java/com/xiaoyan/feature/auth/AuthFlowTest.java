@@ -49,6 +49,11 @@ class AuthFlowTest {
     void fullFlow() throws Exception {
         String email = "flow@example.com";
 
+        // 未注册的邮箱：登录弹窗据此显示名称输入
+        JsonNode before = json(get("/api/auth/check-email?email=" + email));
+        assertEquals0(before);
+        assertTrue(!before.path("data").path("registered").asBoolean());
+
         JsonNode codeResult = json(post("/api/auth/code")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"" + email + "\"}"));
@@ -63,10 +68,16 @@ class AuthFlowTest {
 
         JsonNode login = json(post("/api/auth/login")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"email\":\"" + email + "\",\"code\":\"" + devCode + "\"}"));
+                .content("{\"email\":\"" + email + "\",\"code\":\"" + devCode + "\",\"name\":\"Test User\"}"));
         assertEquals0(login);
+        assertEquals("Test User", login.path("data").path("name").asText());
         String token = login.path("data").path("token").asText();
         assertTrue(token.length() > 20);
+
+        // 注册后再次查询：老用户无需再填名称
+        JsonNode after = json(get("/api/auth/check-email?email=" + email));
+        assertEquals0(after);
+        assertTrue(after.path("data").path("registered").asBoolean());
 
         // token 已持久化到 user 表
         SysUser stored = userMapper.selectOne(
@@ -88,6 +99,7 @@ class AuthFlowTest {
         JsonNode me = json(get("/api/auth/me").header("Authorization", "Bearer " + token));
         assertEquals0(me);
         assertTrue(me.path("data").path("email").asText().equals(email));
+        assertEquals("Test User", me.path("data").path("name").asText());
 
         MvcResult unauth = mockMvc.perform(get("/api/auth/me")).andReturn();
         JsonNode unauthJson = objectMapper.readTree(unauth.getResponse().getContentAsString());
@@ -123,6 +135,23 @@ class AuthFlowTest {
         SysUser cleared = userMapper.selectOne(
                 new LambdaQueryWrapper<SysUser>().eq(SysUser::getEmail, email));
         assertNull(cleared.getToken());
+    }
+
+    @Test
+    void registrationRequiresName() throws Exception {
+        String email = "noname@example.com";
+        JsonNode codeResult = json(post("/api/auth/code")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"" + email + "\"}"));
+        assertEquals0(codeResult);
+        String devCode = codeResult.path("data").path("devCode").asText();
+
+        JsonNode login = json(post("/api/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"" + email + "\",\"code\":\"" + devCode + "\"}"));
+        assertEquals(400, login.path("code").asInt());
+        assertNull(userMapper.selectOne(
+                new LambdaQueryWrapper<SysUser>().eq(SysUser::getEmail, email)));
     }
 
     @Test

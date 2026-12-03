@@ -1,10 +1,11 @@
 <script setup lang="ts">
-/** 积分秘钥兑换页：普通用户输入管理员发来的秘钥，一次性兑换积分。 */
-import { onMounted, ref } from 'vue';
+/** 积分兑换页：普通用户输入管理员发来的兑换码，一次性兑换积分。 */
+import { ref } from 'vue';
 import NavBar from '../../shared/components/NavBar.vue';
 import { pointsApi, slotApi } from '../api/slotApi';
 import { app, go, showToast } from '../../app/stores/app';
-import { auth } from '../../app/stores/auth';
+import { auth, openLogin } from '../../app/stores/auth';
+import { onScreenEnter } from '../../app/stores/screenEnter';
 
 const code = ref('');
 const points = ref(0);
@@ -26,7 +27,7 @@ async function load(): Promise<void> {
 async function redeem(): Promise<void> {
   const value = code.value.trim();
   if (!value) {
-    showToast('请输入积分秘钥');
+    showToast('请输入兑换码');
     return;
   }
   busy.value = true;
@@ -43,10 +44,13 @@ async function redeem(): Promise<void> {
   }
 }
 
-onMounted(() => {
+onScreenEnter('points', () => {
+  code.value = '';
+  lastGain.value = null;
   if (!auth.loggedIn) {
-    showToast('请先登录');
+    loading.value = false;
     go('menu');
+    openLogin(() => go('points'));
     return;
   }
   void load();
@@ -65,8 +69,8 @@ onMounted(() => {
       </div>
 
       <div class="exchange-card">
-        <h3>输入积分秘钥</h3>
-        <p>管理员生成的秘钥形如 SYG-XXXX-XXXX-XXXX，不区分大小写。</p>
+        <h3>输入兑换码</h3>
+        <p>管理员生成的兑换码形如 SYG-XXXX-XXXX-XXXX，不区分大小写。</p>
         <input v-model.trim="code" type="text" autocomplete="off" spellcheck="false"
                placeholder="SYG-XXXX-XXXX-XXXX" :disabled="busy"
                @keyup.enter="redeem" />
@@ -78,8 +82,8 @@ onMounted(() => {
 
       <div class="note">
         <p><b>说明</b></p>
-        <p>每个秘钥只能兑换一次，兑换后积分立即到账。</p>
-        <p v-if="auth.role === 'ADMIN'">管理员可在「参数配置 → 积分秘钥」中生成并复制秘钥。</p>
+        <p>每个兑换码只能兑换一次，兑换后积分立即到账。</p>
+        <p v-if="auth.role === 'ADMIN'">管理员可在菜单「生成兑换码」中创建并复制兑换码。</p>
       </div>
     </div>
   </section>

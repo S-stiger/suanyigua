@@ -4,6 +4,8 @@ import { api } from '../../shared/api/request';
 export interface SlotCell {
   sym: string;
   size: 'small' | 'big' | 'lucky';
+  /** 命中权重，实际概率 = 本格权重 / 24 格权重合计 */
+  hitWeight: number;
 }
 
 export interface SlotOdds {
@@ -23,11 +25,11 @@ export interface SlotConfig {
   version: number;
   board: SlotCell[];
   odds: Record<string, SlotOdds>;
-  luckyTriggerP: number;
+  /** 幸运格结果池：6 种特殊奖 + id 为 eaten 的「被吃掉」，全部按 weight 抽取 */
   specials: SlotSpecial[];
   freeSpin: { p: number; times: { count: number; weight: number }[] };
-  doubleRule: { maxRounds: number; smallMax: number; bigMin: number; bigMax: number };
-  economy: { initialPoints: number; reliefAmount: number; maxBetPerSpin: number };
+  doubleRule: { winP: number; maxRounds: number; smallMax: number; bigMin: number; bigMax: number };
+  economy: { initialPoints: number; reliefAmount: number };
 }
 
 export interface SlotAccount {
@@ -65,6 +67,17 @@ export interface SpinResult {
   configVersion: number;
 }
 
+export interface LeaderboardItem {
+  rank: number;
+  name: string;
+  points: number;
+}
+
+export interface LeaderboardData {
+  list: LeaderboardItem[];
+  me: LeaderboardItem | null;
+}
+
 export interface DoubleResult {
   number: number;
   guess: string;
@@ -87,6 +100,8 @@ export const slotApi = {
   cashout: () => api<{ settled: number; points: number }>('/laohuji/cashout', { method: 'POST' }),
   relief: () => api<{ granted: number; points: number }>('/laohuji/relief', { method: 'POST' }),
   balance: () => api<{ points: number }>('/laohuji/balance'),
+  /** 积分排行榜：所有登录用户可读 */
+  leaderboard: () => api<LeaderboardData>('/laohuji/leaderboard'),
 };
 
 /** 管理员配置接口 */
@@ -97,7 +112,7 @@ export const adminApi = {
     api<SlotConfig>('/laohuji/config/reset', { method: 'POST' }),
 };
 
-/** 积分秘钥：管理员生成/查看，普通用户兑换。 */
+/** 积分兑换码：管理员生成/查看，普通用户兑换。 */
 export interface PointsCode {
   id: number;
   code: string;

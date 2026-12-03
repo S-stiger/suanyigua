@@ -9,6 +9,8 @@ frontend/.env
 **/target/
 backend/.mvn/timing/
 *.class
+# 前端构建写入的后端静态资源（由 npm run build:backend 生成）
+backend/xiaoyan-server/src/main/resources/static/
 
 # 系统文件
 .DS_Store

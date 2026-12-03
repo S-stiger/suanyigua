@@ -1,7 +1,10 @@
 package com.xiaoyan.feature.slot.config;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.xiaoyan.infra.cache.CacheStore;
 import com.xiaoyan.common.BusinessException;
 import org.slf4j.Logger;
@@ -44,18 +47,18 @@ public class SlotConfigService {
             + "\"watermelon\":{\"small\":15,\"big\":30},\"star\":{\"small\":20,\"big\":45},"
             + "\"seven\":{\"small\":30,\"big\":60},\"bar\":{\"small\":100,\"big\":100}"
             + "},"
-            + "\"luckyTriggerP\":0.55,"
             + "\"specials\":["
             + "{\"id\":\"grandSlam\",\"name\":\"大满贯\",\"weight\":2,\"mult\":200,\"cells\":\"all\"},"
             + "{\"id\":\"nineLights\",\"name\":\"九莲宝灯\",\"weight\":8,\"mult\":80,\"cells\":\"nine\"},"
             + "{\"id\":\"bigThree\",\"name\":\"大三元\",\"weight\":12,\"mult\":40,\"cells\":\"bigThree\"},"
             + "{\"id\":\"bigFour\",\"name\":\"大四喜\",\"weight\":10,\"mult\":30,\"cells\":\"bigFour\"},"
             + "{\"id\":\"smallThree\",\"name\":\"小三元\",\"weight\":25,\"mult\":15,\"cells\":\"smallThree\"},"
-            + "{\"id\":\"train\",\"name\":\"开火车\",\"weight\":40,\"mult\":15,\"cells\":\"train\"}"
+            + "{\"id\":\"train\",\"name\":\"开火车\",\"weight\":40,\"mult\":15,\"cells\":\"train\"},"
+            + "{\"id\":\"eaten\",\"name\":\"被吃掉\",\"weight\":80,\"mult\":0,\"cells\":\"\"}"
             + "],"
             + "\"freeSpin\":{\"p\":0.12,\"times\":[{\"count\":1,\"weight\":70},{\"count\":2,\"weight\":22},{\"count\":3,\"weight\":8}]},"
-            + "\"doubleRule\":{\"maxRounds\":5,\"smallMax\":6,\"bigMin\":7,\"bigMax\":12},"
-            + "\"economy\":{\"initialPoints\":20,\"reliefAmount\":500,\"maxBetPerSpin\":500}"
+            + "\"doubleRule\":{\"winP\":0.5,\"maxRounds\":5,\"smallMax\":6,\"bigMin\":7,\"bigMax\":12},"
+            + "\"economy\":{\"initialPoints\":20,\"reliefAmount\":500}"
             + "}";
 
     private final SlotConfigMapper mapper;
@@ -84,22 +87,67 @@ public class SlotConfigService {
             log.info("老虎机参数已初始化：写入默认配置 v1");
             return;
         }
-        migrateLegacyInitialPoints(existing);
+        migrateLegacyConfig(existing);
     }
 
     /**
-     * 老库兼容：旧默认配置的初始积分是 1000，且从未被管理员改过（version=1），
-     * 启动时一次性改为新默认值 20；已调整过的配置保持原样。
+     * 老库配置迁移（幂等）：
+     * 1) 旧默认配置初始积分 1000（version=1）一次性改为 20；
+     * 2) 旧的 luckyTriggerP 换算成「被吃掉」的权重并入 specials，再移除该字段。
+     * 「被吃掉」与其他特殊奖同池按权重抽取，管理员可在调参页单独改它的权重。
      */
-    private void migrateLegacyInitialPoints(SlotConfigEntity entity) {
+    private void migrateLegacyConfig(SlotConfigEntity entity) {
         try {
-            SlotConfig cfg = json.readValue(entity.getConfigJson(), SlotConfig.class);
-            if (cfg.version == 1 && cfg.economy != null && cfg.economy.initialPoints == 1000) {
-                cfg.economy.initialPoints = 20;
-                entity.setConfigJson(json.writeValueAsString(cfg));
+            JsonNode root = json.readTree(entity.getConfigJson());
+            boolean changed = false;
+
+            if (root.path("version").asInt() == 1
+                    && root.path("economy").path("initialPoints").asInt() == 1000) {
+                ((ObjectNode) root.path("economy")).put("initialPoints", 20);
+                changed = true;
+            }
+
+            JsonNode specialsNode = root.path("specials");
+            if (specialsNode.isArray()) {
+                boolean hasEaten = false;
+                long prizeWeight = 0;
+                for (JsonNode s : specialsNode) {
+                    if ("eaten".equals(s.path("id").asText())) {
+                        hasEaten = true;
+                    } else {
+                        prizeWeight += Math.max(0, s.path("weight").asLong());
+                    }
+                }
+                if (!hasEaten) {
+                    // 按旧触发概率换算：吃掉权重 / 中奖权重 = (1 - p) / p
+                    double p = root.has("luckyTriggerP") ? root.path("luckyTriggerP").asDouble(0.55) : 0.55;
+                    double eatP = Math.max(0, Math.min(1, 1 - p));
+                    double winP = Math.max(0.01, 1 - eatP);
+                    long eatWeight = Math.max(1, Math.min(1_000_000,
+                            Math.round(prizeWeight * eatP / winP)));
+                    if (prizeWeight == 0 && eatP >= 1) {
+                        eatWeight = 80;
+                    }
+                    ObjectNode eaten = json.createObjectNode();
+                    eaten.put("id", "eaten");
+                    eaten.put("name", "被吃掉");
+                    eaten.put("weight", eatWeight);
+                    eaten.put("mult", 0);
+                    eaten.put("cells", "");
+                    ((ArrayNode) specialsNode).add(eaten);
+                    changed = true;
+                }
+            }
+            if (root.has("luckyTriggerP")) {
+                ((ObjectNode) root).remove("luckyTriggerP");
+                changed = true;
+            }
+
+            if (changed) {
+                entity.setConfigJson(json.writeValueAsString(root));
                 mapper.updateById(entity);
                 cache.remove(CACHE_KEY);
-                log.info("老配置迁移：初始积分 1000 → 20");
+                log.info("老配置迁移完成：幸运格结果改为按权重抽取（含「被吃掉」）");
             }
         } catch (Exception e) {
             log.warn("老配置迁移检查失败，保留原有配置", e);
@@ -166,12 +214,13 @@ public class SlotConfigService {
         return entity;
     }
 
-    /** 基本校验：灯盘 24 格、赔率齐全、特殊奖权重 > 0、概率在 [0,1]。 */
+    /** 基本校验：灯盘 24 格、赔率齐全、命中权重合法、特殊奖含「被吃掉」按权重抽取、概率在 [0,1]。 */
     private void validate(SlotConfig c) {
         if (c.board == null || c.board.size() != 24) {
             throw new BusinessException(400, "灯盘必须为 24 格");
         }
         int lucky = 0;
+        long hitWeightTotal = 0;
         for (SlotConfig.Cell cell : c.board) {
             if (cell == null || cell.sym == null || cell.size == null) {
                 throw new BusinessException(400, "灯盘格位字段不完整");
@@ -183,12 +232,16 @@ public class SlotConfigService {
             } else if (c.odds == null || !c.odds.containsKey(cell.sym)) {
                 throw new BusinessException(400, "灯盘符号 " + cell.sym + " 缺少赔率配置");
             }
+            if (cell.hitWeight < 0 || cell.hitWeight > 1_000_000) {
+                throw new BusinessException(400, "格位命中权重必须在 0~1000000");
+            }
+            hitWeightTotal += cell.hitWeight;
         }
         if (lucky < 1) {
             throw new BusinessException(400, "至少需要一个幸运格");
         }
-        if (c.luckyTriggerP < 0 || c.luckyTriggerP > 1) {
-            throw new BusinessException(400, "幸运格触发概率必须在 0~1");
+        if (hitWeightTotal <= 0) {
+            throw new BusinessException(400, "格位命中权重合计必须大于 0");
         }
         if (c.freeSpin == null || c.freeSpin.p < 0 || c.freeSpin.p > 1
                 || c.freeSpin.times == null || c.freeSpin.times.isEmpty()) {
@@ -198,21 +251,36 @@ public class SlotConfigService {
             throw new BusinessException(400, "至少配置一个特殊奖");
         }
         int totalWeight = 0;
+        int prizeCount = 0;
         for (SlotConfig.Special s : c.specials) {
-            if (s == null || s.id == null || s.mult <= 0 || s.weight <= 0) {
+            if (s == null || s.id == null) {
                 throw new BusinessException(400, "特殊奖配置不合法");
             }
+            if ("eaten".equals(s.id)) {
+                // 「被吃掉」无奖励：倍率必须为 0，权重允许 0（管理员可关闭该结果）
+                if (s.weight < 0 || s.mult != 0) {
+                    throw new BusinessException(400, "「被吃掉」倍率必须为 0");
+                }
+            } else {
+                if (s.weight <= 0 || s.mult <= 0) {
+                    throw new BusinessException(400, "特殊奖配置不合法");
+                }
+                prizeCount++;
+            }
             totalWeight += s.weight;
+        }
+        if (prizeCount == 0) {
+            throw new BusinessException(400, "至少配置一个特殊奖");
         }
         if (totalWeight <= 0) {
             throw new BusinessException(400, "特殊奖权重合计必须大于 0");
         }
         if (c.doubleRule == null || c.doubleRule.smallMax >= c.doubleRule.bigMin
-                || c.doubleRule.maxRounds < 1) {
+                || c.doubleRule.maxRounds < 1
+                || c.doubleRule.winP < 0 || c.doubleRule.winP > 1) {
             throw new BusinessException(400, "比倍规则不合法");
         }
-        if (c.economy == null || c.economy.initialPoints < 0 || c.economy.reliefAmount < 0
-                || c.economy.maxBetPerSpin < 1) {
+        if (c.economy == null || c.economy.initialPoints < 0 || c.economy.reliefAmount < 0) {
             throw new BusinessException(400, "经济参数不合法");
         }
     }
