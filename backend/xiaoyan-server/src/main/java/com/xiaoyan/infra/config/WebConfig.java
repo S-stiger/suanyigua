@@ -2,8 +2,10 @@ package com.xiaoyan.infra.config;
 
 import com.xiaoyan.feature.auth.AuthInterceptor;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.CacheControl;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
@@ -33,5 +35,18 @@ public class WebConfig implements WebMvcConfigurer {
         registry.addInterceptor(authInterceptor)
                 .addPathPatterns("/api/**")
                 .excludePathPatterns("/api/health", "/api/auth/code", "/api/auth/login", "/api/auth/check-email");
+    }
+
+    /**
+     * 前端产物带构建时间戳/内容 hash，可长缓存；但入口 HTML 必须每次校验，
+     * 否则浏览器会一直用旧 HTML 引用已下线的旧文件名，导致发布后仍是旧页面。
+     */
+    @Override
+    public void addResourceHandlers(ResourceHandlerRegistry registry) {
+        registry.addResourceHandler("/index.html")
+                .addResourceLocations("classpath:/static/", "file:./static/",
+                        "file:./src/main/resources/static/",
+                        "file:./backend/xiaoyan-server/src/main/resources/static/")
+                .setCacheControl(CacheControl.noStore());
     }
 }
